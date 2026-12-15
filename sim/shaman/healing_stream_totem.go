@@ -43,4 +43,9 @@ func (shaman *Shaman) registerHealingStreamTotemSpell() {
 		}
 	})
 	shaman.HealingStreamTotem = shaman.registerBuffTotem(rank, WaterTotem, aura)
+	// The cast waits for a standing Mana Tide Totem to run out. A rotation that drops the stream whenever
+	// it is down would otherwise take the tide down at its first tick. Not in game files.
+	shaman.HealingStreamTotem.ExtraCastCondition = func(_ *core.Simulation, _ *core.Unit) bool {
+		return shaman.ManaTideTotem == nil || !shaman.ManaTideTotem.RelatedSelfBuff.IsActive()
+	}
 }

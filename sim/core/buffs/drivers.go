@@ -163,10 +163,14 @@ func drivePowerInfusions(char *core.Character, individual *proto.IndividualBuffs
 
 // A restoration shaman drops Mana Tide once the party has mana to refill, which
 // is 40 seconds in, or halfway through a fight shorter than that.
+func ManaTideTotemsInitialDelay(env *core.Environment) time.Duration {
+	return min(env.BaseDuration/2, time.Second*40)
+}
+
 func driveManaTideTotems(char *core.Character, party *proto.PartyBuffs) {
 	initialDelay := time.Duration(0)
 	char.Env.RegisterPostFinalizeEffect(func() {
-		initialDelay = min(char.Env.BaseDuration/2, time.Second*40)
+		initialDelay = ManaTideTotemsInitialDelay(char.Env)
 	})
 
 	totem := NewSpellDataManaTideTotemsAura(&char.Unit, false, 0)

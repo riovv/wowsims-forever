@@ -1,6 +1,8 @@
 package restoration
 
 import (
+	"time"
+
 	"math"
 	"testing"
 
@@ -127,5 +129,69 @@ func TestRiptideEmpowersSuccessiveChainHeals(t *testing.T) {
 	check(cast(), base, 1)
 	if riptide.DefaultCast.CastTime != 0 {
 		t.Fatal("Riptide was not instant")
+	}
+}
+
+// The shaman's own Mana Tide Totem waits as long as the raid's do, and Healing Stream Totem is not cast over
+// it while it stands.
+func TestManaTideWaitsAndHealingStreamWaitsForIt(t *testing.T) {
+	player := core.WithSpec(&proto.Player{
+		Class: proto.Class_ClassShaman, Race: proto.Race_RaceDwarf,
+		Equipment: &proto.EquipmentSpec{}, TalentsString: "--5533523315513151",
+		Rotation: &proto.APLRotation{
+			Type: proto.APLRotation_TypeAPL,
+			// Healing Wave keeps the rotation choosing an action through the fight.
+			PriorityList: []*proto.APLListItem{
+				{Action: &proto.APLAction{
+					Action: &proto.APLAction_AutocastOtherCooldowns{AutocastOtherCooldowns: &proto.APLActionAutocastOtherCooldowns{}},
+				}},
+				{Action: &proto.APLAction{Action: &proto.APLAction_CastSpell{CastSpell: &proto.APLActionCastSpell{
+					SpellId: &proto.ActionID{RawId: &proto.ActionID_SpellId{SpellId: 331}},
+					Target:  &proto.UnitReference{Type: proto.UnitReference_Self},
+				}}}},
+			},
+		},
+	}, &proto.Player_RestorationShaman{RestorationShaman: &proto.RestorationShaman{
+		Options: &proto.RestorationShaman_Options{ClassOptions: &proto.ShamanOptions{}},
+	}})
+	sim := core.NewSim(&proto.RaidSimRequest{
+		Raid:       core.SinglePlayerRaidProto(player, &proto.PartyBuffs{}, &proto.RaidBuffs{}, &proto.Debuffs{}),
+		Encounter:  core.MakeSingleTargetEncounter(0),
+		SimOptions: &proto.SimOptions{RandomSeed: 51},
+	}, simsignals.CreateSignals())
+	sim.Reset()
+	sim.PrePull()
+	sh := sim.Raid.Parties[0].Players[0].(*RestorationShaman)
+	tide := sh.GetSpell(core.ActionID{SpellID: 1325256})
+	stream := sh.GetSpell(core.ActionID{SpellID: 10463})
+
+	stepTo := func(at time.Duration) {
+		sim.AddPendingAction(core.NewDelayedAction(core.DelayedActionOptions{DoAt: at, OnAction: func(*core.Simulation) {}}))
+		for sim.CurrentTime < at {
+			if sim.Step() {
+				t.Fatal("the encounter ended early")
+			}
+		}
+	}
+
+	stepTo(39 * time.Second)
+	if tide.RelatedSelfBuff.IsActive() || !tide.CD.IsReady(sim) {
+		t.Fatal("Mana Tide Totem was cast in the first 39 seconds")
+	}
+	if !stream.CanCast(sim, &sh.Unit) {
+		t.Fatal("Healing Stream Totem cannot be cast with no Mana Tide Totem standing")
+	}
+
+	stepTo(42 * time.Second)
+	if !tide.RelatedSelfBuff.IsActive() {
+		t.Fatal("Mana Tide Totem was not cast by 42 seconds")
+	}
+	if stream.CanCast(sim, &sh.Unit) {
+		t.Fatal("Healing Stream Totem can be cast over a standing Mana Tide Totem")
+	}
+
+	stepTo(42*time.Second + tide.RelatedSelfBuff.Duration)
+	if tide.RelatedSelfBuff.IsActive() || !stream.CanCast(sim, &sh.Unit) {
+		t.Fatal("Healing Stream Totem cannot be cast once Mana Tide Totem has run out")
 	}
 }

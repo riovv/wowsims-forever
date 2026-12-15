@@ -1,6 +1,8 @@
 package shaman
 
 import (
+	"time"
+
 	"github.com/wowsims/forever/sim/core"
 	"github.com/wowsims/forever/sim/core/buffs"
 	"github.com/wowsims/forever/sim/core/spelldata"
@@ -105,12 +107,21 @@ func (shaman *Shaman) applyManaTideTotem() {
 		return
 	}
 
-	manaTideTotem := shaman.registerBuffTotem(manaTideTotemRank, WaterTotem,
+	shaman.ManaTideTotem = shaman.registerBuffTotem(manaTideTotemRank, WaterTotem,
 		buffs.NewSpellDataManaTideTotemsAura(&shaman.Unit, true, 0))
 
+	// The shaman's own totem waits as long as the raid's Mana Tide Totems do.
+	initialDelay := time.Duration(0)
+	shaman.Env.RegisterPostFinalizeEffect(func() {
+		initialDelay = buffs.ManaTideTotemsInitialDelay(shaman.Env)
+	})
+
 	shaman.AddMajorCooldown(core.MajorCooldown{
-		Spell: manaTideTotem,
+		Spell: shaman.ManaTideTotem,
 		Type:  core.CooldownTypeMana,
+		ShouldActivate: func(sim *core.Simulation, _ *core.Character) bool {
+			return sim.CurrentTime >= initialDelay
+		},
 	})
 }
 

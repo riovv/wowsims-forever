@@ -112,6 +112,7 @@ type Shaman struct {
 	FlametongueTotem *core.Spell
 	// Always nil: its registrar is commented out in totems.go, upstream of the fork.
 	HealingStreamTotem *core.Spell
+	ManaTideTotem      *core.Spell // Nil without the talent.
 
 	// The cast that stood the totem in each element's slot, indexed like TotemExpirations. Its aura is RelatedSelfBuff.
 	TotemSpells [4]*core.Spell
